@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Danmark temperatur-heatmap</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/2.44.0/iconfont/tabler-icons.min.css">
+<style>
+  body { margin: 0; padding: 24px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #fcfcfb; color: #0b0b0b; }
+  h1 { font-size: 20px; font-weight: 500; margin: 0 0 4px; }
+  p.sub { color: #52514e; font-size: 13px; margin: 0 0 4px; }
+  p.updated { color: #898781; font-size: 12px; margin: 0 0 20px; }
+  #map { width: 100%; max-width: 700px; position: relative; margin: 0 auto; }
+  #tooltip { position: absolute; pointer-events: none; opacity: 0; background: #fff; border: 0.5px solid #c3c2b7; border-radius: 8px; padding: 6px 10px; font-size: 13px; color: #0b0b0b; transform: translate(-50%, -130%); white-space: nowrap; z-index: 10; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  #status { position: absolute; top: 12px; left: 12px; font-size: 11px; color: #898781; background: rgba(255,255,255,0.85); padding: 3px 8px; border-radius: 6px; }
+  .legend { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 12px; color: #52514e; max-width: 700px; margin-left: auto; margin-right: auto; }
+  .legend-bar { flex: 1; height: 10px; border-radius: 4px; background: linear-gradient(to right, #0e9aa8, #2dc6a0, #f4c531, #f08a2c, #e0451f); }
+  footer { text-align: center; font-size: 11px; color: #898781; margin-top: 24px; }
+</style>
+</head>
+<body>
+<h1>Aktuel temperatur i Danmark</h1>
+<p class="sub">56 landbaserede DMI-vejrstationer &mdash; live data fra DMI Open Data (dmigw.govcloud.dk)</p>
+<p class="updated" id="updated">Henter data...</p>
+<div id="map"></div>
+<div id="tooltip"></div>
+<div class="legend">
+  <span id="lo">&ndash;</span>
+  <div class="legend-bar"></div>
+  <span id="hi">&ndash;</span>
+</div>
+<footer>Opdateres automatisk hvert 10. minut. Data: DMI frie data, OGC API - Features.</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script>
+const STATIONS = {
+"06156":["Holbæk Flyveplads",11.6435,55.6997],"06126":["Årslev",10.4524,55.3038],"06068":["Isenvad",9.4376,56.0954],
+"06188":["Sjælsmark",12.5237,55.8694],"06120":["H. C. Andersen Airport",10.3308,55.4767],"06060":["Flyvestation Karup",9.1244,56.2975],
+"06039":["Galten",9.9558,56.1428],"06065":["Års Syd",9.5219,56.7889],"06174":["Tessebølle",11.1644,55.9319],
+"06116":["Store Jyndevad",9.1264,54.9136],"06154":["Brandelev",11.8554,55.2728],"06124":["Sydfyns Flyveplads",10.6092,55.0639],
+"06141":["Abed",11.9667,54.7167],"06069":["Foulum",9.5728,56.4958],"06056":["Mejrup",8.7167,56.3667],
+"06110":["Flyvestation Skrydstrup",9.2628,55.2233],"06104":["Billund Lufthavn",9.1517,55.7403],"06108":["Kolding Lufthavn",9.3631,55.4458],
+"06082":["Borris",8.6203,56.0072],"06088":["Nordby",8.4039,55.4486],"06049":["Hald Vest",9.4925,56.4319],
+"06109":["Askov",9.1167,55.4667],"06070":["Århus Lufthavn",10.6192,56.3022],"06135":["Flakkebjerg",11.3833,55.3306],
+"06181":["Jægersborg",12.4906,55.7842],"06031":["Tylstrup",9.9706,57.1844],"06096":["Rømø/Juvre",8.5567,55.1989],
+"06102":["Bygholm Landbrugsskole",9.8011,55.9408],"06138":["Langø",11.0844,54.8419],"06032":["Stenhøj",10.0331,57.4106],
+"06186":["Landbohøjskolen",12.5267,55.6789],"06072":["Ødum",10.1819,56.2725],"06170":["Roskilde Lufthavn",12.1314,55.5856],
+"06030":["Flyvestation Ålborg",9.8497,57.0967],"06134":["Tranebjerg Syd",10.5167,55.7333],"06151":["Omø Fyr",11.1339,55.1598],
+"06118":["Sønderborg Lufthavn",9.7872,54.9647],"06080":["Esbjerg Lufthavn",8.5536,55.5256],"06136":["Tystofte",11.2,55.2167],
+"06180":["Københavns Lufthavn",12.6561,55.6181],"06197":["Nexø Vest",15.1167,55.0667],"06168":["Nakkehoved Fyr",12.3424,56.1193],
+"06149":["Gedser",11.964,54.5639],"06119":["Kegnæs Fyr",9.7833,54.8667],"06123":["Assens/Torø",10.0167,55.2667],
+"06058":["Hvide Sande",8.1333,55.9833],"06019":["Silstrup",8.6203,56.9358],"06081":["Blåvandshuk Fyr",8.0833,55.55],
+"06193":["Hammer Odde Fyr",14.7833,55.3],"06169":["Gniben",11.3667,56.0167],"06190":["Bornholms Lufthavn",14.7494,55.0677],
+"06041":["Skagen Fyr",10.6333,57.7333],"06147":["Vindebæk Kyst",12.4833,56.0167],"06073":["Sletterhage Fyr",10.5167,56.1167],
+"06079":["Anholt Havn",11.5167,56.7167],"06051":["Vestervig",8.3167,56.7667]
+};
+const width = 680, height = 760;
+const mapDiv = document.getElementById('map');
+const tooltip = document.getElementById('tooltip');
+const updatedEl = document.getElementById('updated');
+const svg = d3.select('#map').append('svg').attr('viewBox', `0 0 ${width} ${height}`).attr('width', '100%');
+const sky = svg.append('defs').append('linearGradient').attr('id','sky').attr('x1','0').attr('y1','0').attr('x2','0').attr('y2','1');
+sky.append('stop').attr('offset','0%').attr('stop-color','#eaf6f8');
+sky.append('stop').attr('offset','100%').attr('stop-color','#fdf6e3');
+svg.append('rect').attr('width', width).attr('height', height).attr('fill', 'url(#sky)').attr('opacity', 0.5);
+const projection = d3.geoMercator();
+const path = d3.geoPath(projection);
+const defs = svg.select('defs');
+const g = svg.append('g').attr('transform', 'translate(10,10)');
+const heatLayer = g.append('g');
+const outlineLayer = g.append('g');
+const markerLayer = g.append('g');
+const statusBadge = d3.select(mapDiv).append('div').attr('id', 'status').text('Henter...');
+let bounds = null;
+let geoReady = null;
+
+function idw(x, y, pts) {
+  let num = 0, den = 0;
+  for (const p of pts) {
+    const d2 = (x-p.x)*(x-p.x) + (y-p.y)*(y-p.y);
+    if (d2 < 1) return p.temp;
+    const w = 1 / Math.pow(d2, 1.4);
+    num += w * p.temp; den += w;
+  }
+  return num / den;
+}
+
+let rowEls = {}, dotEls = {};
+function setActive(name) {
+  Object.entries(dotEls).forEach(([n, c]) => c.attr('r', n===name ? 4.5 : 2.2).attr('fill', n===name ? '#0b0b0b' : '#fff'));
+  Object.entries(rowEls).forEach(([n, el]) => el.style.background = n===name ? 'rgba(11,11,11,0.08)' : 'transparent');
+}
+
+geoReady = d3.json('https://cdn.jsdelivr.net/npm/datamaps@0.5.10/src/js/data/dnk.topo.json').then(dnk => {
+  const features = topojson.feature(dnk, dnk.objects.dnk).features;
+  projection.fitSize([width-20, height-20], {type:'FeatureCollection', features});
+  const clipPath = defs.append('clipPath').attr('id', 'dnk-clip');
+  features.forEach(f => clipPath.append('path').attr('d', path(f)));
+  heatLayer.attr('clip-path', 'url(#dnk-clip)');
+  outlineLayer.selectAll('path.outline').data(features).join('path').attr('class','outline')
+    .attr('d', path).attr('fill', 'none').attr('stroke', '#fff').attr('stroke-opacity', 0.55).attr('stroke-width', 1.1);
+  bounds = path.bounds({type:'FeatureCollection', features});
+});
+
+function isoMinutesAgo(min) {
+  return new Date(Date.now() - min*60000).toISOString().split('.')[0] + 'Z';
+}
+
+async function fetchLatest() {
+  statusBadge.text('Opdaterer...');
+  const from = isoMinutesAgo(50);
+  const to = isoMinutesAgo(0);
+  const url = `https://dmigw.govcloud.dk/v2/metObs/collections/observation/items?parameterId=temp_dry&datetime=${from}/${to}&limit=300`;
+  const res = await fetch(url);
+  const data = await res.json();
+  const byStation = {};
+  for (const f of data.features) {
+    const p = f.properties;
+    if (!STATIONS[p.stationId]) continue;
+    if (!byStation[p.stationId] || p.observed > byStation[p.stationId].observed) byStation[p.stationId] = p;
+  }
+  return byStation;
+}
+
+function render(byStation) {
+  const pts = Object.entries(byStation).map(([id, p]) => {
+    const [name, lon, lat] = STATIONS[id];
+    const [x, y] = projection([lon, lat]);
+    return { name, x, y, temp: p.value, observed: p.observed };
+  });
+  if (!pts.length) { statusBadge.text('Ingen data'); return; }
+  const temps = pts.map(p => p.temp);
+  const tMin = Math.min(...temps), tMax = Math.max(...temps);
+  const color = d3.scaleLinear().domain([tMin, tMin+(tMax-tMin)*0.25, tMin+(tMax-tMin)*0.55, tMin+(tMax-tMin)*0.8, tMax])
+    .range(['#0e9aa8','#2dc6a0','#f4c531','#f08a2c','#e0451f']).clamp(true);
+  document.getElementById('lo').textContent = tMin.toFixed(1)+'°C';
+  document.getElementById('hi').textContent = tMax.toFixed(1)+'°C';
+
+  heatLayer.selectAll('rect').remove();
+  const cell = 5;
+  const [[x0,y0],[x1,y1]] = bounds;
+  for (let x = x0; x < x1; x += cell) {
+    for (let y = y0; y < y1; y += cell) {
+      const t = idw(x+cell/2, y+cell/2, pts);
+      heatLayer.append('rect').attr('x', x).attr('y', y).attr('width', cell+0.5).attr('height', cell+0.5).attr('fill', color(t));
+    }
+  }
+
+  markerLayer.selectAll('*').remove();
+  rowEls = {}; dotEls = {};
+  pts.forEach(d => {
+    dotEls[d.name] = markerLayer.append('circle').attr('cx', d.x).attr('cy', d.y).attr('r', 2.2).attr('fill', '#fff').attr('opacity', 0.85);
+  });
+  markerLayer.selectAll('circle.hit').data(pts).join('circle').attr('class','hit')
+    .attr('cx', d=>d.x).attr('cy', d=>d.y).attr('r', 9).attr('fill', 'transparent')
+    .style('cursor', 'pointer')
+    .on('mouseenter', function(event, d) {
+      setActive(d.name);
+      const rect = mapDiv.getBoundingClientRect();
+      const scale = rect.width / width;
+      tooltip.style.left = (d.x*scale + 10*scale) + 'px';
+      tooltip.style.top = (d.y*scale + 10*scale) + 'px';
+      tooltip.innerHTML = `<strong style="font-weight:500">${d.name}</strong><br>${d.temp.toFixed(1)}°C`;
+      tooltip.style.opacity = 1;
+    })
+    .on('mouseleave', function() { setActive(null); tooltip.style.opacity = 0; });
+
+  let panel = d3.select(mapDiv).select('#panel');
+  if (panel.empty()) {
+    panel = d3.select(mapDiv).append('div').attr('id','panel').style('position','absolute').style('top','12px').style('right','12px')
+      .style('width', '178px').style('background', 'rgba(255,255,255,0.92)').style('border', '0.5px solid #c3c2b7')
+      .style('border-radius', '12px').style('padding', '10px 12px').style('font-size', '12px').style('color', '#2c2c2a')
+      .style('box-shadow', '0 2px 8px rgba(0,0,0,0.06)');
+  }
+  panel.html('');
+  const sorted = [...pts].sort((a,b) => b.temp - a.temp);
+  const top10 = sorted.slice(0,10);
+  const low10 = sorted.slice(-10).reverse();
+  function buildList(parent, label, lcolor, icon, list) {
+    const header = document.createElement('div');
+    header.style.display = 'flex'; header.style.alignItems = 'center'; header.style.gap = '5px';
+    header.style.fontWeight = '500'; header.style.fontSize = '12px'; header.style.color = lcolor; header.style.margin = '6px 0 4px';
+    header.innerHTML = `<i class="ti ${icon}" style="font-size:14px"></i>${label}`;
+    parent.appendChild(header);
+    list.forEach(d => {
+      const row = document.createElement('div');
+      row.style.display = 'flex'; row.style.justifyContent = 'space-between'; row.style.gap = '6px';
+      row.style.padding = '2px 4px'; row.style.borderRadius = '4px'; row.style.color = '#2c2c2a'; row.style.cursor = 'default';
+      row.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:114px">${d.name}</span><span style="font-weight:500">${d.temp.toFixed(1)}°</span>`;
+      row.addEventListener('mouseenter', () => setActive(d.name));
+      row.addEventListener('mouseleave', () => setActive(null));
+      rowEls[d.name] = row;
+      parent.appendChild(row);
+    });
+  }
+  const panelNode = panel.node();
+  buildList(panelNode, 'Varmest', '#c2410c', 'ti-sun', top10);
+  buildList(panelNode, 'Koldest', '#0e7490', 'ti-snowflake', low10);
+
+  const latestObs = pts.reduce((a,b) => a.observed > b.observed ? a : b).observed;
+  const dt = new Date(latestObs);
+  updatedEl.textContent = 'Senest opdateret: ' + dt.toLocaleString('da-DK', { dateStyle: 'medium', timeStyle: 'short' });
+  statusBadge.text('Live · ' + new Date().toLocaleTimeString('da-DK'));
+}
+
+async function refresh() {
+  try {
+    await geoReady;
+    const data = await fetchLatest();
+    render(data);
+  } catch (e) {
+    statusBadge.text('Fejl ved hentning');
+    console.error(e);
+  }
+}
+
+refresh();
+setInterval(refresh, 10 * 60 * 1000);
+</script>
+</body>
+</html>
